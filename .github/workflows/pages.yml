@@ -45,9 +45,9 @@ jobs:
           else
             base_path="/${repo_name}/"
           fi
-          flutter build web --release --base-href "${base_path}"
+          flutter build web --release --web-content-hash --base-href "${base_path}"
           test -s build/web/index.html
-          test -s build/web/main.dart.js
+          compgen -G 'build/web/main.dart.*.js' > /dev/null
           test -s build/web/sqlite3.wasm
           test -s build/web/sqflite_sw.js
       - uses: actions/upload-pages-artifact@v4

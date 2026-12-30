@@ -28,6 +28,8 @@
       if (status) status.textContent = 'Nie udało się załadować grafiku. Odśwież stronę, aby spróbować ponownie.';
     }
   </script>
-  <script src="flutter_bootstrap.js" async onerror="showStartupError()"></script>
+  <script>
+    {{flutter_bootstrap_js}}
+  </script>
 </body>
 </html>
