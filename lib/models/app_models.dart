@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 enum ShiftKind { work, dayOff, vacation, sick, other }
 enum NotePriority { none, low, normal, high, urgent }
 
+typedef ShiftSlot = ({int employeeId, DateTime date});
+
 class Employee {
   final int id;
   String name;

@@ -32,7 +32,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   bool loading = true;
 
   bool selectionMode = false;
-  final Set<String> selectedDateKeys = {};
+  final Set<ShiftSlot> selectedSlots = {};
 
   AppStrings get s => AppStrings(widget.language);
 
@@ -162,18 +162,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   void _stopSelection() {
     selectionMode = false;
-    selectedDateKeys.clear();
+    selectedSlots.clear();
   }
 
-  void _toggleSelectedDate(DateTime date) {
-    final key = formatIsoDate(date);
+  void _toggleSelectedSlot(ShiftSlot slot) {
     setState(() {
-      if (!selectedDateKeys.add(key)) selectedDateKeys.remove(key);
+      selectionMode = true;
+      if (!selectedSlots.add(slot)) selectedSlots.remove(slot);
     });
   }
-
-  bool _isSelected(DateTime date) =>
-      selectedDateKeys.contains(formatIsoDate(date));
 
   Future<void> previousMonth() async {
     setState(_stopSelection);
@@ -392,16 +389,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     WorkShift? existing,
     bool showDelete = false,
     bool showRepeat = false,
-  }) async {
+    bool batch = false,
+    VoidCallback? onSelectMultiple,
+  }) {
     var kind = existing?.kind ?? ShiftKind.work;
     var start = existing?.startMinutes ?? 9 * 60;
     var end = existing?.endMinutes ?? 17 * 60;
     var breakMinutes = existing?.breakMinutes ?? 0;
     var priority = existing?.notePriority ?? NotePriority.none;
     var repeatWeekly = false;
-    final note = TextEditingController(text: existing?.note ?? '');
+    var updateNotes = !batch;
+    var note = existing?.note ?? '';
 
-    final result = await showModalBottomSheet<_ShiftEditorResult>(
+    return showModalBottomSheet<_ShiftEditorResult>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -427,6 +427,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         .titleLarge
                         ?.copyWith(fontWeight: FontWeight.w800),
                   ),
+                  if (onSelectMultiple != null)
+                    TextButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        onSelectMultiple();
+                      },
+                      icon: const Icon(Icons.library_add_check_outlined),
+                      label: Text(s.t('selectMultiple')),
+                    ),
                   const SizedBox(height: 16),
                   Wrap(
                     spacing: 8,
@@ -499,40 +508,52 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ),
                   ],
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<NotePriority>(
-                    initialValue: priority,
-                    decoration:
-                        InputDecoration(labelText: s.t('notePriority')),
-                    items: NotePriority.values
-                        .map(
-                          (value) => DropdownMenuItem(
-                            value: value,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.flag_rounded,
-                                  size: 16,
-                                  color: notePriorityColor(value),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(notePriorityLabel(value)),
-                              ],
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) => setModalState(
-                      () => priority = value ?? NotePriority.none,
+                  if (batch)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: updateNotes,
+                      title: Text(s.t('updateSelectedNotes')),
+                      onChanged: (value) => setModalState(
+                        () => updateNotes = value ?? false,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: note,
-                    minLines: 2,
-                    maxLines: 5,
-                    decoration:
-                        InputDecoration(labelText: s.t('noteDescription')),
-                  ),
+                  if (updateNotes) ...[
+                    DropdownButtonFormField<NotePriority>(
+                      initialValue: priority,
+                      decoration:
+                          InputDecoration(labelText: s.t('notePriority')),
+                      items: NotePriority.values
+                          .map(
+                            (value) => DropdownMenuItem(
+                              value: value,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.flag_rounded,
+                                    size: 16,
+                                    color: notePriorityColor(value),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(notePriorityLabel(value)),
+                                ],
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) => setModalState(
+                        () => priority = value ?? NotePriority.none,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      initialValue: note,
+                      onChanged: (value) => note = value,
+                      minLines: 2,
+                      maxLines: 5,
+                      decoration:
+                          InputDecoration(labelText: s.t('noteDescription')),
+                    ),
+                  ],
                   if (showRepeat) ...[
                     const SizedBox(height: 4),
                     CheckboxListTile(
@@ -573,8 +594,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               startMinutes: start,
                               endMinutes: end,
                               breakMinutes: breakMinutes,
-                              notePriority: priority,
-                              note: note.text.trim(),
+                              notePriority: updateNotes ? priority : null,
+                              note: updateNotes ? note.trim() : null,
                               repeatWeekly: repeatWeekly,
                             ),
                           ),
@@ -591,34 +612,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         });
       },
     );
-
-    note.dispose();
-    return result;
   }
 
   Future<void> editShift(Employee employee, DateTime date) async {
     final existing = shiftFor(employee.id, date);
+    final slot = (employeeId: employee.id, date: date);
     final result = await _showShiftEditor(
       title: '${employee.name} • ${date.day}.${date.month}.${date.year}',
       existing: existing,
       showDelete: true,
       showRepeat: true,
+      onSelectMultiple: () => _toggleSelectedSlot(slot),
     );
     if (result == null) return;
 
     if (result.delete) {
       await db.deleteShift(employee.id, date);
     } else {
-      final base = WorkShift(
-        employeeId: employee.id,
-        date: date,
-        startMinutes: result.startMinutes,
-        endMinutes: result.endMinutes,
-        breakMinutes: result.breakMinutes,
-        kind: result.kind,
-        note: result.note,
-        notePriority: result.notePriority,
-      );
+      final base = result.toShift(slot);
       await db.upsertShift(base);
 
       if (result.repeatWeekly) {
@@ -635,56 +646,51 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     widget.onDataChanged();
   }
 
-  Future<void> applyToSelectedDates() async {
-    if (employeeFilter == null || selectedDateKeys.isEmpty) return;
-    final employee = employees.firstWhere((e) => e.id == employeeFilter);
-    final dates = selectedDateKeys.map(DateTime.parse).toList()..sort();
-    final firstExisting = shiftFor(employee.id, dates.first);
+  Future<void> applyToSelectedSlots() async {
+    if (selectedSlots.isEmpty) return;
+    final slots = selectedSlots.toList(growable: false);
+    final first = slots.first;
 
     final result = await _showShiftEditor(
-      title: '${employee.name} • ${dates.length} ${s.t('selectedDatesShort')}',
-      existing: firstExisting,
-      showDelete: false,
-      showRepeat: false,
+      title: '${s.t('editSelected')} (${slots.length})',
+      existing: shiftFor(first.employeeId, first.date),
+      batch: true,
     );
-    if (result == null || result.delete) return;
-
-    for (final date in dates) {
-      await db.upsertShift(
-        WorkShift(
-          employeeId: employee.id,
-          date: date,
-          startMinutes: result.startMinutes,
-          endMinutes: result.endMinutes,
-          breakMinutes: result.breakMinutes,
-          kind: result.kind,
-          note: result.note,
-          notePriority: result.notePriority,
-        ),
-      );
-    }
-
-    setState(_stopSelection);
-    await _load();
-    widget.onDataChanged();
+    if (!mounted || result == null || result.delete) return;
+    await _saveSelection(() => db.upsertSelectedShifts(
+          slots.map(result.toShift),
+          updateNotes: result.note != null,
+        ));
   }
 
-  Future<void> deleteSelectedDates() async {
-    if (employeeFilter == null || selectedDateKeys.isEmpty) return;
+  Future<void> deleteSelectedSlots() async {
+    if (selectedSlots.isEmpty) return;
+    final slots = selectedSlots.toList(growable: false);
     final confirmed = await _confirm(
       s.t('deleteSelected'),
-      '${s.t('deleteSelectedConfirm')} ${selectedDateKeys.length}?',
+      '${s.t('deleteSelectedConfirm')} ${slots.length}?',
     );
-    if (!confirmed) return;
+    if (!mounted || !confirmed) return;
+    await _saveSelection(() => db.deleteSelectedShifts(slots));
+  }
 
-    final dates = selectedDateKeys.map(DateTime.parse).toList();
-    for (final date in dates) {
-      await db.deleteShift(employeeFilter!, date);
+  Future<void> _saveSelection(Future<void> Function() save) async {
+    setState(() => loading = true);
+    try {
+      await save();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.t('selectedUpdateError'))),
+      );
+      return;
     }
 
-    setState(_stopSelection);
+    if (!mounted) return;
+    _stopSelection();
     await _load();
-    widget.onDataChanged();
+    if (mounted) widget.onDataChanged();
   }
 
   Widget employeeHeader(Employee employee) {
@@ -750,16 +756,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   Widget shiftCell(Employee employee, DateTime date) {
     final shift = shiftFor(employee.id, date);
-    final selected = selectionMode && _isSelected(date);
+    final slot = (employeeId: employee.id, date: date);
+    final selected = selectedSlots.contains(slot);
+    void select() => _toggleSelectedSlot(slot);
+    final VoidCallback onTap =
+        selectionMode ? select : () => editShift(employee, date);
 
     if (shift == null) {
       return Expanded(
         child: Padding(
           padding: const EdgeInsets.all(3),
           child: InkWell(
-            onTap: selectionMode
-                ? () => _toggleSelectedDate(date)
-                : () => editShift(employee, date),
+            onTap: onTap,
+            onLongPress: select,
             borderRadius: BorderRadius.circular(10),
             child: Container(
               height: 60,
@@ -799,9 +808,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       child: Padding(
         padding: const EdgeInsets.all(3),
         child: InkWell(
-          onTap: selectionMode
-              ? () => _toggleSelectedDate(date)
-              : () => editShift(employee, date),
+          onTap: onTap,
+          onLongPress: select,
           borderRadius: BorderRadius.circular(10),
           child: Container(
             height: 60,
@@ -890,20 +898,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   Widget _selectionBar() {
-    if (employeeFilter == null) return const SizedBox.shrink();
-
     if (!selectionMode) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 7),
         child: SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: () => setState(() {
-              selectionMode = true;
-              selectedDateKeys.clear();
-            }),
+            onPressed: () => setState(() => selectionMode = true),
             icon: const Icon(Icons.library_add_check_outlined),
-            label: Text(s.t('selectDates')),
+            label: Text(s.t('selectMultiple')),
           ),
         ),
       );
@@ -921,18 +924,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                '${s.t('selected')}: ${selectedDateKeys.length}',
+                '${s.t('selected')}: ${selectedSlots.length}',
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
               FilledButton.icon(
                 onPressed:
-                    selectedDateKeys.isEmpty ? null : applyToSelectedDates,
+                    selectedSlots.isEmpty ? null : applyToSelectedSlots,
                 icon: const Icon(Icons.schedule),
-                label: Text(s.t('setHours')),
+                label: Text(s.t('editSelected')),
               ),
               OutlinedButton.icon(
                 onPressed:
-                    selectedDateKeys.isEmpty ? null : deleteSelectedDates,
+                    selectedSlots.isEmpty ? null : deleteSelectedSlots,
                 icon: const Icon(Icons.delete_outline),
                 label: Text(s.t('deleteSelected')),
                 style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
@@ -1111,7 +1114,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   final today = date.year == current.year &&
                       date.month == current.month &&
                       date.day == current.day;
-                  final selected = selectionMode && _isSelected(date);
+                  final filter = employeeFilter;
+                  final slot = filter == null
+                      ? null
+                      : (employeeId: filter, date: date);
+                  final selected = slot != null && selectedSlots.contains(slot);
 
                   return Container(
                     decoration: BoxDecoration(
@@ -1129,8 +1136,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     child: Row(
                       children: [
                         InkWell(
-                          onTap: selectionMode
-                              ? () => _toggleSelectedDate(date)
+                          onTap: selectionMode && slot != null
+                              ? () => _toggleSelectedSlot(slot)
                               : null,
                           child: SizedBox(
                             width: 48,
@@ -1219,8 +1226,8 @@ class _ShiftEditorResult {
   final int startMinutes;
   final int endMinutes;
   final int breakMinutes;
-  final NotePriority notePriority;
-  final String note;
+  final NotePriority? notePriority;
+  final String? note;
   final bool repeatWeekly;
 
   const _ShiftEditorResult.delete()
@@ -1229,8 +1236,8 @@ class _ShiftEditorResult {
         startMinutes = 0,
         endMinutes = 0,
         breakMinutes = 0,
-        notePriority = NotePriority.none,
-        note = '',
+        notePriority = null,
+        note = null,
         repeatWeekly = false;
 
   const _ShiftEditorResult.save({
@@ -1242,4 +1249,15 @@ class _ShiftEditorResult {
     required this.note,
     required this.repeatWeekly,
   }) : delete = false;
+
+  WorkShift toShift(ShiftSlot slot) => WorkShift(
+        employeeId: slot.employeeId,
+        date: slot.date,
+        startMinutes: startMinutes,
+        endMinutes: endMinutes,
+        breakMinutes: breakMinutes,
+        kind: kind,
+        notePriority: notePriority ?? NotePriority.none,
+        note: note ?? '',
+      );
 }

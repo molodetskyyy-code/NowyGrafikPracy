@@ -115,6 +115,45 @@ class DatabaseService {
     );
   }
 
+  Future<void> upsertSelectedShifts(
+    Iterable<WorkShift> shifts, {
+    required bool updateNotes,
+  }) async {
+    final db = await database;
+    final batch = db.batch();
+    for (final shift in shifts) {
+      if (updateNotes) {
+        batch.insert(
+          'shifts',
+          shift.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      } else {
+        batch.rawInsert(
+          '''
+          INSERT INTO shifts (
+            employee_id, date, start_minutes, end_minutes, break_minutes, kind
+          ) VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT (employee_id, date) DO UPDATE SET
+            start_minutes = excluded.start_minutes,
+            end_minutes = excluded.end_minutes,
+            break_minutes = excluded.break_minutes,
+            kind = excluded.kind
+          ''',
+          [
+            shift.employeeId,
+            formatIsoDate(shift.date),
+            shift.startMinutes,
+            shift.endMinutes,
+            shift.breakMinutes,
+            shift.kind.name,
+          ],
+        );
+      }
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<void> deleteShift(int employeeId, DateTime date) async {
     final db = await database;
     await db.delete(
@@ -122,6 +161,19 @@ class DatabaseService {
       where: 'employee_id = ? AND date = ?',
       whereArgs: [employeeId, formatIsoDate(date)],
     );
+  }
+
+  Future<void> deleteSelectedShifts(Iterable<ShiftSlot> slots) async {
+    final db = await database;
+    final batch = db.batch();
+    for (final slot in slots) {
+      batch.delete(
+        'shifts',
+        where: 'employee_id = ? AND date = ?',
+        whereArgs: [slot.employeeId, formatIsoDate(slot.date)],
+      );
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<void> deleteShiftsForMonth(DateTime month) async {
