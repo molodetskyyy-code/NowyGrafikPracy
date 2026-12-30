@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <meta name="description" content="Grafik pracy, statystyki godzin i arkusze Excel w przeglądarce.">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Grafik+</title>
+  <style>
+    html { color: #111827; background: #f5f7fb; font-family: system-ui, sans-serif; }
+    #startup { position: fixed; inset: 0; display: grid; place-content: center; padding: 1.5rem; text-align: center; }
+    #startup h1 { margin: 0; font-size: 2rem; }
+    #startup p { margin: .75rem 0 0; max-width: 35ch; color: #465469; }
+  </style>
+</head>
+<body>
+  <main id="startup">
+    <h1>Grafik+</h1>
+    <p id="startup-status" role="status">Ładowanie grafiku…</p>
+    <noscript><p>Włącz JavaScript, aby korzystać z grafiku.</p></noscript>
+  </main>
+  <script>
+    window.addEventListener('flutter-first-frame', () => document.getElementById('startup')?.remove(), { once: true });
+    function showStartupError() {
+      const status = document.getElementById('startup-status');
+      if (status) status.textContent = 'Nie udało się załadować grafiku. Odśwież stronę, aby spróbować ponownie.';
+    }
+  </script>
+  <script src="flutter_bootstrap.js" async onerror="showStartupError()"></script>
+</body>
+</html>

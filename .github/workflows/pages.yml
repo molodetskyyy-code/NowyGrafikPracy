@@ -1,0 +1,69 @@
+name: Grafik+ · GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grafik-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      pages-enabled: ${{ steps.pages.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pages
+        uses: actions/configure-pages@v5
+        continue-on-error: true
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Pobierz zależności
+        run: flutter pub get
+      - name: Przygotuj SQLite dla przeglądarki
+        run: dart run sqflite_common_ffi_web:setup
+      - name: Zbuduj stronę
+        env:
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          repo_name="${GITHUB_REPOSITORY#*/}"
+          if [[ -n "${PAGES_BASE_PATH}" ]]; then
+            base_path="${PAGES_BASE_PATH%/}/"
+          elif [[ "${repo_name,,}" == "${GITHUB_REPOSITORY_OWNER,,}.github.io" ]]; then
+            base_path="/"
+          else
+            base_path="/${repo_name}/"
+          fi
+          flutter build web --release --base-href "${base_path}"
+          test -s build/web/index.html
+          test -s build/web/main.dart.js
+          test -s build/web/sqlite3.wasm
+          test -s build/web/sqflite_sw.js
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.pages-enabled == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
