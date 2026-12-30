@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../data/database_service.dart';
@@ -43,7 +44,7 @@ class _ExcelScreenState extends State<ExcelScreen> {
         bytes: bytes,
         mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
-      if (result == null) {
+      if (!kIsWeb && result == null) {
         message(s.t('operationCancelled'));
       } else {
         message(s.t('exportSuccess'));
