@@ -31,6 +31,8 @@ jobs:
           cache: true
       - name: Pobierz zależności
         run: flutter pub get
+      - name: Sprawdź rozliczanie zmian
+        run: flutter test --no-pub
       - name: Przygotuj SQLite dla przeglądarki
         run: dart run sqflite_common_ffi_web:setup
       - name: Zbuduj stronę

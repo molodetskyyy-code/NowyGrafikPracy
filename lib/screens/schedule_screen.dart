@@ -81,12 +81,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     return null;
   }
 
-  double monthHours(Employee employee) => shifts
-      .where((e) => e.employeeId == employee.id)
-      .fold(0.0, (sum, e) => sum + e.hours);
+  Iterable<WorkShift> shiftsFor(Employee employee) =>
+      shifts.where((shift) => shift.employeeId == employee.id);
 
-  double monthPay(Employee employee) =>
-      monthHours(employee) * employee.hourlyRate;
+  double monthHours(Employee employee) =>
+      shiftsFor(employee).fold(0.0, (sum, shift) => sum + shift.paidHours);
+
+  double monthPay(Employee employee) => shiftsFor(employee).fold(
+        0.0,
+        (sum, shift) => sum + shift.payAtRate(employee.hourlyRate),
+      );
 
   Color accent(Employee employee) {
     final hsl = HSLColor.fromColor(employee.color);
@@ -729,7 +733,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ),
                 if (widget.showMoney)
                   Text(
-                    '${monthPay(employee).toStringAsFixed(0)} PLN',
+                    '${monthPay(employee).toStringAsFixed(2)} PLN',
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
@@ -784,7 +788,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
 
     final color = kindColor(shift.kind, employee);
-    final hasHours = shift.kind == ShiftKind.work || shift.kind == ShiftKind.other;
+    final showsTimeRange =
+        shift.kind == ShiftKind.work || shift.kind == ShiftKind.other;
+    final paidHours = shift.paidHours;
     final hasNote = shift.note.trim().isNotEmpty ||
         shift.notePriority != NotePriority.none;
     final noteColor = notePriorityColor(shift.notePriority);
@@ -825,67 +831,45 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ),
                   ),
                 Center(
-                  child: hasHours
-                      ? Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              '${formatMinutes(shift.startMinutes)}–${formatMinutes(shift.endMinutes)}',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: color,
-                              ),
-                            ),
-                            const SizedBox(height: 1),
-                            Text(
-                              '${shift.hours.toStringAsFixed(1)} h',
-                              style: const TextStyle(
-                                fontSize: 9,
-                                color: Color(0xFF64748B),
-                              ),
-                            ),
-                            if (hasNote)
-                              Text(
-                                notePriorityLabel(shift.notePriority),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.w800,
-                                  color: noteColor,
-                                ),
-                              ),
-                          ],
-                        )
-                      : Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              kindLabel(shift.kind),
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: color,
-                              ),
-                            ),
-                            if (hasNote)
-                              Text(
-                                notePriorityLabel(shift.notePriority),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.w800,
-                                  color: noteColor,
-                                ),
-                              ),
-                          ],
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        showsTimeRange
+                            ? '${formatMinutes(shift.startMinutes)}–${formatMinutes(shift.endMinutes)}'
+                            : kindLabel(shift.kind),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: color,
                         ),
+                      ),
+                      if (showsTimeRange || paidHours > 0) ...[
+                        const SizedBox(height: 1),
+                        Text(
+                          '${paidHours.toStringAsFixed(showsTimeRange ? 1 : 0)} h',
+                          style: const TextStyle(
+                            fontSize: 9,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                      if (hasNote)
+                        Text(
+                          notePriorityLabel(shift.notePriority),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.w800,
+                            color: noteColor,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
                 if (selected)
                   const Positioned(

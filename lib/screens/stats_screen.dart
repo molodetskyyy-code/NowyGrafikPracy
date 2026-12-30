@@ -82,11 +82,15 @@ class _StatsScreenState extends State<StatsScreen> {
       shifts.where((e) => e.employeeId == employee.id).toList();
 
   double hours(Employee employee) =>
-      shiftsFor(employee).fold(0.0, (sum, e) => sum + e.hours);
+      shiftsFor(employee).fold(0.0, (sum, shift) => sum + shift.paidHours);
 
-  int days(Employee employee) => shiftsFor(employee).where((e) => e.hours > 0).length;
+  int days(Employee employee) =>
+      shiftsFor(employee).where((shift) => shift.paidHours > 0).length;
 
-  double pay(Employee employee) => hours(employee) * employee.hourlyRate;
+  double pay(Employee employee) => shiftsFor(employee).fold(
+        0.0,
+        (sum, shift) => sum + shift.payAtRate(employee.hourlyRate),
+      );
 
   Future<void> _move(int delta) async {
     selected = yearMode
@@ -106,7 +110,7 @@ class _StatsScreenState extends State<StatsScreen> {
         : {employeeFilter!};
     return shifts
         .where((shift) => shift.date.month == month && selectedIds.contains(shift.employeeId))
-        .fold(0.0, (sum, shift) => sum + shift.hours);
+        .fold(0.0, (sum, shift) => sum + shift.paidHours);
   }
 
   @override
@@ -168,9 +172,9 @@ class _StatsScreenState extends State<StatsScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _MetricCard(icon: Icons.schedule, label: s.t('worked'), value: '${totalHours.toStringAsFixed(1)} ${s.t('hours')}')),
+              Expanded(child: _MetricCard(icon: Icons.schedule, label: s.t('paidHours'), value: '${totalHours.toStringAsFixed(1)} ${s.t('hours')}')),
               const SizedBox(width: 10),
-              Expanded(child: _MetricCard(icon: Icons.work_outline, label: s.t('workDays'), value: '$totalDays ${s.t('days')}')),
+              Expanded(child: _MetricCard(icon: Icons.work_outline, label: s.t('paidDays'), value: '$totalDays ${s.t('days')}')),
             ],
           ),
           if (widget.showMoney) ...[
@@ -205,7 +209,7 @@ class _StatsScreenState extends State<StatsScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text('${pay(employee).toStringAsFixed(0)} PLN', style: const TextStyle(fontWeight: FontWeight.w900)),
+                          Text('${pay(employee).toStringAsFixed(2)} PLN', style: const TextStyle(fontWeight: FontWeight.w900)),
                           Text('${employee.hourlyRate.toStringAsFixed(2)} PLN/h', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                         ],
                       ),

@@ -84,6 +84,14 @@ class WorkShift {
     return minutes / 60.0;
   }
 
+  double get paidHours => switch (kind) {
+        ShiftKind.vacation || ShiftKind.sick => 8.0,
+        _ => hours,
+      };
+
+  double payAtRate(double hourlyRate) =>
+      paidHours * hourlyRate * (kind == ShiftKind.sick ? 0.8 : 1.0);
+
   factory WorkShift.fromMap(Map<String, Object?> map) => WorkShift(
         employeeId: map['employee_id'] as int,
         date: DateTime.parse(map['date'] as String),
